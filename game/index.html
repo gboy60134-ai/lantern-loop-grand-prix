@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Loop Grand Prix — a dusk-festival kart racer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='54' r='38' fill='%23ffc94d'/%3E%3Crect x='38' y='8' width='24' height='10' rx='3' fill='%231b1440'/%3E%3Crect x='38' y='88' width='24' height='10' rx='3' fill='%231b1440'/%3E%3C/svg%3E">
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #120d2e;
+    overflow: hidden;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  }
+  #stage {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background:
+      radial-gradient(1200px 600px at 50% 115%, rgba(255,138,61,.28), transparent 60%),
+      radial-gradient(900px 500px at 85% -10%, rgba(46,196,182,.16), transparent 60%),
+      #120d2e;
+  }
+  canvas {
+    display: block;
+    width: min(100vw, calc(100vh * 1.6));
+    height: min(100vh, calc(100vw / 1.6));
+    border-radius: 10px;
+    box-shadow: 0 24px 80px rgba(0,0,0,.65), 0 0 0 2px rgba(255,201,77,.25);
+    cursor: pointer;
+    touch-action: none;
+    user-select: none; -webkit-user-select: none;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="800" aria-label="Lantern Loop Grand Prix kart racing game"></canvas>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
