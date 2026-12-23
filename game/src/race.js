@@ -30,10 +30,11 @@ export function createRace(trackDef, seed = 1, opts = {}) {
       isPlayer: def.name === 'You',
       gridPlace: place,
       place,
-      x: col === 0 ? -0.44 : 0.44,
+      // Staggered rows so every kart peeks past the one in front.
+      x: (col === 0 ? -0.5 : 0.5) + (row % 2 ? -0.16 : 0.16),
       // The player starts a kart-length behind their row-mate so the
       // whole grid is visible from the chase camera.
-      z: -(row * 1150 + 800) - (def.name === 'You' ? 420 : 0),
+      z: -(row * 1500 + 850) - (def.name === 'You' ? 460 : 0),
       speed: 0,
       steerVis: 0,
       item: null,
@@ -46,6 +47,13 @@ export function createRace(trackDef, seed = 1, opts = {}) {
       spinAngle: 0,
       stallT: 0,
       drift: { active: false, dir: 0, charge: 0, level: 0 },
+      slipCharge: 0,          // 0..1 slipstream charge behind a rival
+      slipT: 0,               // slipstream boost time remaining
+      slipCooldown: 0,
+      aiDrift: false,         // AI sliding through a bend (visual + sparks)
+      sector: 0,              // current third of the lap (player splits)
+      sectorStart: 0,
+      bestSectors: [null, null, null],
       finished: false,
       finishTime: null,
       lapTimes: [],
@@ -76,6 +84,7 @@ export function createRace(trackDef, seed = 1, opts = {}) {
     particles: [],                 // world-space sparks / dust
     confetti: [],                  // screen-space celebration pieces
     banner: null,                  // {text, sub, t, ttl}
+    splitFlash: null,              // {text, good, t, ttl} sector split delta
     events: [],                    // drained by main.js for sound
     rng,
     seed,
@@ -172,19 +181,51 @@ function hitRacer(state, victim, source) {
 
 function spawnParticles(state, racer, kind, count) {
   for (let i = 0; i < count; i++) {
+    const smoke = kind === 'smoke';
+    const wind = kind === 'wind';
     state.particles.push({
       kind,
       z: racer.z - 260,
-      x: racer.x + (state.rng() - 0.5) * 0.35,
-      y: 30 + state.rng() * 90,
-      vz: -racer.speed * 0.25 - state.rng() * 500,
-      vx: (state.rng() - 0.5) * 1.6,
-      vy: 160 + state.rng() * 320,
-      life: 0.45 + state.rng() * 0.4,
+      // Sparks spray from the rear tyres; smoke puffs from the exhausts.
+      x: racer.x + (state.rng() < 0.5 ? -0.3 : 0.3) + (state.rng() - 0.5) * 0.16,
+      y: smoke ? 24 + state.rng() * 40 : 26 + state.rng() * 110,
+      vz: -racer.speed * (wind ? 0.62 : 0.25) - state.rng() * 500,
+      vx: (state.rng() - 0.5) * (smoke ? 0.5 : 1.9),
+      vy: smoke ? 50 + state.rng() * 80 : 170 + state.rng() * 340,
+      life: smoke ? 0.65 + state.rng() * 0.45 : 0.45 + state.rng() * 0.4,
       t: 0,
     });
   }
-  if (state.particles.length > 420) state.particles.splice(0, state.particles.length - 420);
+  if (state.particles.length > 720) state.particles.splice(0, state.particles.length - 720);
+}
+
+// Slipstream: tuck in behind a rival at speed and the tow charges up;
+// a full charge fires a boost. Rewards close racing and overtakes.
+function updateSlipstream(state, racer, dt) {
+  if (racer.slipT > 0) racer.slipT -= dt;
+  if (racer.slipCooldown > 0) racer.slipCooldown -= dt;
+  const inTow = racer.speed > MAX_SPEED * 0.55 && racer.boostT <= 0
+    && racer.spinT <= 0 && !racer.finished && state.racers.some((other) => {
+      if (other === racer) return false;
+      const dz = other.z - racer.z;
+      return dz > 520 && dz < 2900 && Math.abs(other.x - racer.x) < 0.38;
+    });
+  if (inTow && racer.slipCooldown <= 0) {
+    racer.slipCharge = Math.min(1, racer.slipCharge + dt / 0.85);
+    if (state.rng() < 0.75) spawnParticles(state, racer, 'wind', 1);
+    if (racer.slipCharge >= 1) {
+      racer.slipCharge = 0;
+      racer.slipT = 1.2;
+      racer.slipCooldown = 2.6;
+      racer.boostT = Math.max(racer.boostT, 1.2);
+      if (racer.isPlayer) {
+        emit(state, 'slipstream');
+        showBanner(state, 'Slipstream boost!', 'The tow slingshots you past', 1.3);
+      }
+    }
+  } else {
+    racer.slipCharge = Math.max(0, racer.slipCharge - dt * 0.55);
+  }
 }
 
 function updatePlayer(state, dt, input) {
@@ -209,21 +250,27 @@ function updatePlayer(state, dt, input) {
     if (p.drift.active) {
       if (!input.drift || p.speed < MAX_SPEED * 0.3) {
         if (p.drift.level >= 1) {
-          p.boostT = Math.max(p.boostT, 0.65 + p.drift.level * 0.55);
+          // Three mini-turbo tiers: blue READY, orange MAX, violet ULTRA.
+          p.boostT = Math.max(p.boostT, 0.6 + p.drift.level * 0.6);
           emit(state, 'boost');
-          showBanner(state, p.drift.level >= 2 ? 'Super mini-turbo!' : 'Mini-turbo!', '', 1.1);
+          showBanner(state,
+            p.drift.level >= 3 ? 'ULTRA mini-turbo!'
+              : p.drift.level >= 2 ? 'Super mini-turbo!' : 'Mini-turbo!', '', 1.1);
         }
         p.drift.active = false;
         p.drift.charge = 0;
         p.drift.level = 0;
       } else {
         p.drift.charge += dt * (steer === p.drift.dir ? 1.25 : 0.55);
-        const level = p.drift.charge > 1.45 ? 2 : p.drift.charge > 0.65 ? 1 : 0;
+        const level = p.drift.charge > 2.4 ? 3
+          : p.drift.charge > 1.45 ? 2 : p.drift.charge > 0.65 ? 1 : 0;
         if (level > p.drift.level) {
           p.drift.level = level;
           emit(state, 'driftCharge', { level });
         }
-        spawnParticles(state, p, level >= 2 ? 'sparkOrange' : 'sparkBlue', 2);
+        const spark = level >= 3 ? 'sparkViolet' : level >= 2 ? 'sparkOrange' : 'sparkBlue';
+        spawnParticles(state, p, spark, 3);
+        if (state.rng() < 0.8) spawnParticles(state, p, 'smoke', 1);
       }
     }
     const steerRate = p.drift.active ? 3.1 : 2.35;
@@ -255,6 +302,10 @@ function updatePlayer(state, dt, input) {
     }
   }
 
+  // Exhaust puffs under power; denser while boosting.
+  if (input.up && p.speed > MAX_SPEED * 0.3 && state.rng() < (p.boostT > 0 ? 0.85 : 0.4)) {
+    spawnParticles(state, p, 'smoke', 1);
+  }
   p.x = clamp(p.x, -2.6, 2.6);
   p.z += p.speed * dt;
   if (input.itemPressed) useItem(state, p);
@@ -316,7 +367,18 @@ function updateAI(state, racer, dt) {
   racer.x += clamp(targetX - racer.x, -steerRate * dt, steerRate * dt);
   racer.x -= dt * seg.curve * Math.pow(clamp(racer.speed / MAX_SPEED, 0, 1), 2) * 0.12;
   racer.x = clamp(racer.x, -1.5, 1.5);
-  racer.steerVis = lerp(racer.steerVis, clamp((targetX - racer.x) * 2, -1, 1), Math.min(1, dt * 5));
+  // AI drift through hard bends: big lean, tyre smoke and sparks.
+  racer.aiDrift = Math.abs(curve) > 2.4 && racer.speed > MAX_SPEED * 0.68 && !racer.offroad;
+  if (racer.aiDrift) {
+    racer.steerVis = lerp(racer.steerVis, clamp(curve * 0.42, -1.45, 1.45), Math.min(1, dt * 6));
+    if (state.rng() < 0.65) {
+      spawnParticles(state, racer, racer.skill > 0.9 ? 'sparkOrange' : 'sparkBlue', 2);
+    }
+    if (state.rng() < 0.5) spawnParticles(state, racer, 'smoke', 1);
+  } else {
+    racer.steerVis = lerp(racer.steerVis, clamp((targetX - racer.x) * 2, -1, 1), Math.min(1, dt * 5));
+  }
+  if (racer.boostT > 0 && state.rng() < 0.6) spawnParticles(state, racer, 'smoke', 1);
   racer.z += racer.speed * dt;
 
   // Item use with a human-ish delay and simple context checks.
@@ -384,6 +446,32 @@ function updateSharedRacer(state, racer, dt) {
           racer.item === 'triple' ? 'Press SPACE three times' : 'Press SPACE to use', 1.7);
         emit(state, 'itemReady');
       }
+    }
+  }
+
+  // Sector splits (player): three sectors per lap, delta vs personal
+  // best sector flashed on the HUD as each boundary is crossed.
+  if (racer.isPlayer && racer.z > 0 && !racer.finished && state.phase === 'race') {
+    const frac = ((racer.z % state.track.length) + state.track.length) % state.track.length
+      / state.track.length;
+    const sector = Math.min(2, Math.floor(frac * 3));
+    if (sector !== racer.sector) {
+      const prev = racer.sector;
+      const split = state.time - racer.sectorStart;
+      const best = racer.bestSectors[prev];
+      if (split > 2) {
+        const delta = best === null ? null : split - best;
+        state.splitFlash = {
+          text: delta === null
+            ? `SECTOR ${prev + 1}  ${split.toFixed(2)}s`
+            : `SECTOR ${prev + 1}  ${delta <= 0 ? '−' : '+'}${Math.abs(delta).toFixed(2)}s`,
+          good: delta === null || delta <= 0,
+          t: 0, ttl: 2.4,
+        };
+        if (best === null || split < best) racer.bestSectors[prev] = split;
+      }
+      racer.sector = sector;
+      racer.sectorStart = state.time;
     }
   }
 
@@ -513,6 +601,10 @@ export function updateRace(state, dt, input) {
     state.banner.t += dt;
     if (state.banner.t > state.banner.ttl) state.banner = null;
   }
+  if (state.splitFlash) {
+    state.splitFlash.t += dt;
+    if (state.splitFlash.t > state.splitFlash.ttl) state.splitFlash = null;
+  }
   // Item boxes respawn.
   for (const seg of state.track.segments) {
     if (seg.itemBoxes) {
@@ -532,7 +624,7 @@ export function updateRace(state, dt, input) {
     if (state.countdownT <= 0.6) {
       state.phase = 'race';
       state.time = 0;
-      for (const r of state.racers) r.lapStart = 0;
+      for (const r of state.racers) { r.lapStart = 0; r.sectorStart = 0; r.sector = 0; }
       showBanner(state, 'GO!', '', 1.0);
     }
     return;
@@ -545,6 +637,7 @@ export function updateRace(state, dt, input) {
   for (const racer of state.racers) {
     if (!racer.isPlayer) updateAI(state, racer, dt);
   }
+  for (const racer of state.racers) updateSlipstream(state, racer, dt);
   for (const racer of state.racers) {
     checkTrackPickups(state, racer);
     updateSharedRacer(state, racer, dt);

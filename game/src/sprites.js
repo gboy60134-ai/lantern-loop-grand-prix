@@ -44,11 +44,23 @@ export function drawKart(ctx, x, y, w, racer, opts = {}) {
   ctx.save();
   ctx.translate(x, y);
   if (spin) ctx.rotate(Math.sin(spin) * 0.5);
-  ctx.rotate(lean * 0.06);
-  ctx.scale(1 - Math.abs(lean) * 0.05, 1);
+  // Drift tilt: the whole kart yaws and rolls into the slide.
+  ctx.rotate(lean * 0.145);
+  ctx.scale(1 - Math.abs(lean) * 0.07, 1);
 
-  // Ground shadow
-  ellipse(ctx, 0, -h * 0.02, w * 0.52, h * 0.09, INK.shadow);
+  // Coloured underglow while boosting / drifting at charge tiers.
+  if (opts.glow) {
+    const glow = ctx.createRadialGradient(0, -h * 0.04, w * 0.08, 0, -h * 0.04, w * 0.72);
+    glow.addColorStop(0, opts.glow + 'aa');
+    glow.addColorStop(1, opts.glow + '00');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.ellipse(0, -h * 0.04, w * 0.72, h * 0.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Strong contact shadow grounds the kart on the asphalt.
+  ellipse(ctx, 0, -h * 0.015, w * 0.55, h * 0.1, 'rgba(8,5,28,0.62)');
+  ellipse(ctx, 0, -h * 0.03, w * 0.42, h * 0.07, 'rgba(8,5,28,0.5)');
 
   const tyre = '#17142b', tyreEdge = '#2c2850', hub = '#cfc7e8';
   const wheel = (cx, cy, ww, hh) => {
@@ -65,20 +77,33 @@ export function drawKart(ctx, x, y, w, racer, opts = {}) {
   wheel(-w * 0.42, 0, w * 0.21, h * 0.46);
   wheel(w * 0.42, 0, w * 0.21, h * 0.46);
 
-  // Exhaust flames when boosting
+  // Exhaust flames when boosting: long outer tongue + white-hot core,
+  // with a halo so the boost reads at a glance.
   if (boost) {
     for (const sx of [-1, 1]) {
       const fx = sx * w * 0.2, fy = -h * 0.16;
-      const flick = 0.8 + 0.35 * Math.sin(t * 40 + sx * 2);
-      const grad = ctx.createLinearGradient(fx, fy, fx, fy + h * 0.42 * flick);
+      const flick = 0.85 + 0.4 * Math.sin(t * 42 + sx * 2.4);
+      const halo = ctx.createRadialGradient(fx, fy + h * 0.14, 2, fx, fy + h * 0.14, w * 0.3);
+      halo.addColorStop(0, 'rgba(255,170,60,0.5)');
+      halo.addColorStop(1, 'rgba(255,120,40,0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath(); ctx.arc(fx, fy + h * 0.14, w * 0.3, 0, Math.PI * 2); ctx.fill();
+      const grad = ctx.createLinearGradient(fx, fy, fx, fy + h * 0.52 * flick);
       grad.addColorStop(0, '#fff3c4');
-      grad.addColorStop(0.35, INK.amber);
+      grad.addColorStop(0.3, INK.amber);
+      grad.addColorStop(0.7, INK.ember);
       grad.addColorStop(1, 'rgba(239,71,111,0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.moveTo(fx - w * 0.055, fy);
-      ctx.lineTo(fx + w * 0.055, fy);
-      ctx.lineTo(fx, fy + h * 0.44 * flick);
+      ctx.moveTo(fx - w * 0.075, fy);
+      ctx.quadraticCurveTo(fx - w * 0.05, fy + h * 0.23 * flick, fx, fy + h * 0.46 * flick);
+      ctx.quadraticCurveTo(fx + w * 0.05, fy + h * 0.23 * flick, fx + w * 0.075, fy);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,252,235,0.95)';
+      ctx.beginPath();
+      ctx.moveTo(fx - w * 0.034, fy);
+      ctx.lineTo(fx + w * 0.034, fy);
+      ctx.lineTo(fx, fy + h * 0.34 * flick);
       ctx.closePath(); ctx.fill();
     }
   }
@@ -411,6 +436,101 @@ export function drawScenery(ctx, kind, x, y, w, theme, hue = 0, flip = false, ti
     ctx.moveTo(-30 * u, -34 * u); ctx.lineTo(-6 * u, -52 * u); ctx.lineTo(10 * u, -30 * u);
     ctx.lineTo(-12 * u, -18 * u);
     ctx.closePath(); ctx.fill();
+  } else if (kind === 'stall') {
+    // Festival market stall: striped awning, glowing counter, lanterns.
+    const cols = [INK.coral, INK.teal, INK.amber, '#7b5cff'];
+    const c = cols[Math.floor(hue * 4) % 4];
+    ctx.fillStyle = '#2a1c3f';
+    ctx.fillRect(-52 * u, -86 * u, 6 * u, 86 * u);
+    ctx.fillRect(46 * u, -86 * u, 6 * u, 86 * u);
+    ctx.fillStyle = '#3a2a5c';
+    ctx.fillRect(-54 * u, -52 * u, 108 * u, 52 * u);
+    ctx.fillStyle = 'rgba(255,201,77,0.85)';
+    ctx.fillRect(-54 * u, -52 * u, 108 * u, 6 * u);
+    // Goods on the counter: bright jars and fruit piles.
+    for (let i = 0; i < 7; i++) {
+      ellipse(ctx, (-40 + i * 13.5) * u, -60 * u, 6 * u, 7.5 * u, cols[(i + Math.floor(hue * 4)) % 4]);
+    }
+    // Striped awning with scalloped edge.
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = i % 2 ? INK.cream : c;
+      ctx.beginPath();
+      ctx.moveTo((-62 + i * 21) * u, -86 * u);
+      ctx.lineTo((-41 + i * 21) * u, -86 * u);
+      ctx.lineTo((-36 + i * 21) * u, -112 * u);
+      ctx.lineTo((-57 + i * 21) * u, -112 * u);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.arc((-51.5 + i * 21) * u, -86 * u, 10.5 * u, 0, Math.PI);
+      ctx.fill();
+    }
+    // Hanging lanterns under the awning.
+    for (const lx of [-38, 0, 38]) {
+      const glow = ctx.createRadialGradient(lx * u, -72 * u, 1, lx * u, -72 * u, 20 * u);
+      glow.addColorStop(0, 'rgba(255,201,77,0.65)');
+      glow.addColorStop(1, 'rgba(255,201,77,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(lx * u, -72 * u, 20 * u, 0, Math.PI * 2); ctx.fill();
+      ellipse(ctx, lx * u, -72 * u, 7 * u, 9 * u, INK.amber);
+    }
+  } else if (kind === 'flagPole') {
+    // Tall pennant pole, flag snapping in the festival breeze.
+    const cols = [INK.coral, INK.teal, INK.amber, INK.ember, '#7b5cff'];
+    const c = cols[Math.floor(hue * 5) % 5];
+    ctx.fillStyle = '#2a1c3f';
+    ctx.fillRect(-2.4 * u, -190 * u, 4.8 * u, 190 * u);
+    ellipse(ctx, 0, -196 * u, 6 * u, 6 * u, INK.amber);
+    const wave = Math.sin(time * 5 + hue * 9) * 7 * u;
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(2 * u, -190 * u);
+    ctx.quadraticCurveTo(38 * u, (-196 + wave / u) * u, 72 * u, (-178 + wave / u * 1.6) * u);
+    ctx.quadraticCurveTo(38 * u, (-164 + wave / u) * u, 2 * u, -156 * u);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,246,229,0.92)';
+    ctx.beginPath();
+    ctx.arc(26 * u, -174 * u + wave * 0.5, 9 * u, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.arc(26 * u, -174 * u + wave * 0.5, 5 * u, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === 'crowd') {
+    // Spectators packed behind the barrier: rows of bobbing heads,
+    // waving arms and festival colours, fence in front.
+    const cols = [INK.amber, INK.teal, INK.coral, INK.cream, INK.ember, '#7b5cff', '#4cc9f0'];
+    const cw = 210 * u;
+    ctx.fillStyle = 'rgba(24,17,58,0.55)';
+    ctx.fillRect(-cw / 2, -64 * u, cw, 64 * u);
+    for (let row = 0; row < 3; row++) {
+      const cy = (-52 + row * 17) * u;
+      for (let i = 0; i < 17; i++) {
+        const cx = -cw / 2 + (8 + i * 12.2 + (row % 2) * 6) * u;
+        const bob = Math.sin(time * 5 + i * 1.7 + row * 2.1 + hue * 8) * 2.4 * u;
+        const c = cols[(i * 3 + row * 5 + Math.floor(hue * 7)) % cols.length];
+        // Body + head + occasional waving arm.
+        ctx.fillStyle = c;
+        roundRect(ctx, cx - 5 * u, cy + bob, 10 * u, 13 * u, 4 * u); ctx.fill();
+        ellipse(ctx, cx, cy - 5 * u + bob, 4.6 * u, 4.6 * u, '#f2c79b');
+        if ((i + row) % 3 === 0) {
+          ctx.strokeStyle = c;
+          ctx.lineWidth = 3 * u; ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(cx + 5 * u, cy + 2 * u + bob);
+          ctx.lineTo(cx + 11 * u, cy - 9 * u + bob * 1.6);
+          ctx.stroke();
+        }
+      }
+    }
+    // Barrier fence.
+    ctx.fillStyle = '#241a4a';
+    ctx.fillRect(-cw / 2, -16 * u, cw, 16 * u);
+    ctx.fillStyle = INK.amber;
+    ctx.fillRect(-cw / 2, -16 * u, cw, 3.4 * u);
+    for (let i = 0; i <= 10; i++) {
+      ctx.fillStyle = 'rgba(255,246,229,0.5)';
+      ctx.fillRect(-cw / 2 + i * cw / 10 - 1.2 * u, -13 * u, 2.4 * u, 13 * u);
+    }
   } else if (kind === 'marker') {
     ctx.fillStyle = '#2a1c3f';
     ctx.fillRect(-2 * u, -44 * u, 4 * u, 44 * u);
@@ -635,6 +755,17 @@ export function drawStartGantry(ctx, cx, roadHalfW, groundY, topY, title) {
     ctx.fillStyle = grad;
     ctx.fillRect(px - pillarW / 2, topY, pillarW, groundY - topY);
     ellipse(ctx, px, topY - pillarW * 0.4, pillarW * 0.75, pillarW * 0.75, INK.amber);
+    // Pennant flags stacked up each pillar.
+    const flagCols = [INK.coral, INK.teal, INK.amber, INK.ember];
+    for (let i = 0; i < 4; i++) {
+      const fy = topY + (groundY - topY) * (0.3 + i * 0.17);
+      ctx.fillStyle = flagCols[i % flagCols.length];
+      ctx.beginPath();
+      ctx.moveTo(px, fy);
+      ctx.lineTo(px + sx * pillarW * 2.1, fy + pillarW * 0.55);
+      ctx.lineTo(px, fy + pillarW * 1.1);
+      ctx.closePath(); ctx.fill();
+    }
   }
   // Chequered banner
   const bx = cx - roadHalfW - pillarW, bw = w + pillarW * 2;

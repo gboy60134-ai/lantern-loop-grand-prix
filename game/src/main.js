@@ -225,6 +225,7 @@ function drainEvents(raceState) {
       case 'rouletteTick': sound.rouletteTick(); break;
       case 'itemReady': sound.itemPickup(); break;
       case 'boost': sound.boost(); break;
+      case 'slipstream': sound.boost(); break;
       case 'shield': sound.shieldUp(); break;
       case 'drop': sound.dropSlick(); break;
       case 'seeker': sound.seekerLaunch(); break;
@@ -288,6 +289,25 @@ function findItemRowSegment(raceState, preferIndex) {
   return best;
 }
 
+// Cover-shot spot: a crate row just past a proper bend, so the staged
+// drift happens on a visibly curving road with the crates ahead.
+function findBendRowSegment(raceState, preferIndex) {
+  let best = null;
+  let bestScore = Infinity;
+  for (const seg of raceState.track.segments) {
+    if (!seg.itemBoxes) continue;
+    let bend = 0;
+    for (let i = 1; i <= 26; i++) {
+      const s = raceState.track.segments[(seg.index - i + raceState.track.segments.length)
+        % raceState.track.segments.length];
+      bend = Math.max(bend, Math.abs(s.curve));
+    }
+    const score = Math.abs(seg.index - preferIndex) + Math.abs(bend - 3.4) * 46;
+    if (score < bestScore) { bestScore = score; best = seg; }
+  }
+  return best;
+}
+
 function placeRacer(raceState, name, z, x, speedRatio = 0.92) {
   const racer = raceState.racers.find((r) => r.name === name);
   racer.z = z;
@@ -318,27 +338,51 @@ function stageShot(kind) {
   }
 
   if (kind === 'race') {
+    // Cover: lap 2, mid-drift at orange charge with a slipstream boost
+    // lit, three rivals close ahead and the crate row beyond them.
     state = createRace(TRACK_DEFS[0], seed);
     state.trackIndex = 0;
     state.phase = 'race';
     state.time = 68.4;
-    const row = findItemRowSegment(state, 215);
-    const baseZ = state.track.length + (row.index - 21) * 200; // lap 2, crates ahead
-    placeRacer(state, 'You', baseZ, -0.18, 0.97);
-    placeRacer(state, 'Mira', baseZ + 1950, -0.5, 0.94);
-    placeRacer(state, 'Kaito', baseZ + 3450, 0.44, 0.93);
-    placeRacer(state, 'Pippa', baseZ + 5300, -0.14, 0.91);
-    placeRacer(state, 'Rocco', baseZ - 1900, 0.5, 0.9);
-    placeRacer(state, 'Suki', baseZ - 3400, 0.3, 0.88);
-    placeRacer(state, 'Barnaby', baseZ - 5200, -0.45, 0.86);
-    placeRacer(state, 'Noor', baseZ - 7200, 0.15, 0.84);
-    state.player.lapTimes = [34.284];
-    state.player.item = 'seeker';
-    state.player.itemCount = 1;
-    simulate(state, 8, drive);
-    state.player.item = 'seeker';
-    state.player.rouletteT = 0;
+    const row = findBendRowSegment(state, 300);
+    const baseZ = state.track.length + (row.index - 23) * 200; // lap 2, crates ahead
+    const bendDir = segmentAt(state.track, baseZ).curve >= 0 ? 1 : -1;
+    placeRacer(state, 'You', baseZ, -bendDir * 0.38, 1.12);
+    placeRacer(state, 'Mira', baseZ + 2500, -0.8, 0.95);
+    placeRacer(state, 'Kaito', baseZ + 3600, 0.62, 0.94);
+    placeRacer(state, 'Pippa', baseZ + 3950, -0.95, 0.92);
+    placeRacer(state, 'Rocco', baseZ - 1500, 0.55, 0.9);
+    placeRacer(state, 'Suki', baseZ - 3100, 0.3, 0.88);
+    placeRacer(state, 'Barnaby', baseZ - 5000, -0.45, 0.86);
+    placeRacer(state, 'Noor', baseZ - 7000, 0.15, 0.84);
+    const p = state.player;
+    p.lapTimes = [34.284];
+    p.item = 'triple';
+    p.itemCount = 2;
+    // Real drift state, charged to the orange tier; slipstream tow just
+    // fired, so boost flames and the HUD meter are live too.
+    p.drift = { active: true, dir: bendDir, charge: 1.7, level: 2 };
+    p.steerVis = bendDir * 1.45;
+    p.boostT = 1.05;
+    p.slipT = 1.05;
+    p.slipCharge = 0;
+    p.sector = 1;
+    p.bestSectors = [11.42, null, null];
+    const mira = state.racers.find((r) => r.name === 'Mira');
+    mira.boostT = 0.9; // rival ahead is boosting away
+    simulate(state, 12, {
+      ...drive, right: bendDir > 0, left: bendDir < 0, drift: true,
+    });
+    p.item = 'triple';
+    p.itemCount = 2;
+    p.rouletteT = 0;
+    p.drift.active = true;
+    p.drift.dir = bendDir;
+    p.drift.level = 2;
+    p.steerVis = bendDir * 1.45;
     state.banner = null;
+    p.sector = 1; // sector 1 just completed, split flash is showing it
+    state.splitFlash = { text: 'SECTOR 1  −0.38s', good: true, t: 0.4, ttl: 2.4 };
     computeRankings(state);
     return;
   }
@@ -352,18 +396,26 @@ function stageShot(kind) {
     const baseZ = (row.index - 22) * 200; // next crate row ahead
     placeRacer(state, 'You', baseZ, 0.1, 0.98);
     placeRacer(state, 'Pippa', baseZ + 2400, -0.52, 0.92);
-    placeRacer(state, 'Mira', baseZ + 4200, 0.46, 0.94);
+    placeRacer(state, 'Mira', baseZ + 4600, 0.64, 0.94);
     placeRacer(state, 'Kaito', baseZ + 6400, -0.16, 0.93);
     placeRacer(state, 'Suki', baseZ - 1700, -0.55, 0.88);
     placeRacer(state, 'Rocco', baseZ - 3200, 0.25, 0.9);
     placeRacer(state, 'Noor', baseZ - 4800, 0.4, 0.84);
     placeRacer(state, 'Barnaby', baseZ - 6500, -0.2, 0.86);
     simulate(state, 8, drive);
-    // The pickup moment: pepper in the slot, boost flames lit, banner up.
+    // The pickup moment: pepper in the slot, boost flames lit, banner up,
+    // a Seeker Spark already hunting the kart ahead, slipstream charging.
     state.player.item = 'pepper';
     state.player.itemCount = 1;
     state.player.rouletteT = 0;
     state.player.boostT = 1.4;
+    state.player.slipCharge = 0.68;
+    const pippa = state.racers.find((r) => r.name === 'Pippa');
+    pippa.boostT = 0.8;
+    state.seekers.push({
+      z: state.player.z + 1700, x: -0.58, target: pippa,
+      owner: state.player, travelled: 900,
+    });
     showBanner(state, 'Got Turbo Pepper!', 'Press SPACE to use', 3);
     state.banner.t = 0.4;
     computeRankings(state);
@@ -371,27 +423,30 @@ function stageShot(kind) {
   }
 
   if (kind === 'finish') {
-    state = createRace(TRACK_DEFS[0], seed);
-    state.trackIndex = 0;
+    // Frostpine Pass finale: aurora sky, snow verges, confetti and
+    // fireworks over the gantry — the third circuit on show.
+    state = createRace(TRACK_DEFS[1], seed);
+    state.trackIndex = 1;
     state.phase = 'finished';
     state.time = 98.42;
     const lineZ = state.laps * state.track.length;
-    placeRacer(state, 'You', lineZ - 2400, -0.08, 1.0);
-    placeRacer(state, 'Mira', lineZ - 3150, 0.62, 0.95);
-    placeRacer(state, 'Kaito', lineZ - 4800, -0.6, 0.94);
-    placeRacer(state, 'Pippa', lineZ - 7200, 0.2, 0.91);
-    placeRacer(state, 'Rocco', lineZ - 9400, -0.4, 0.9);
-    placeRacer(state, 'Suki', lineZ - 11800, 0.5, 0.88);
-    placeRacer(state, 'Barnaby', lineZ - 14400, -0.25, 0.86);
-    placeRacer(state, 'Noor', lineZ - 17100, 0.1, 0.84);
+    placeRacer(state, 'You', lineZ - 4400, -0.08, 1.0);
+    placeRacer(state, 'Mira', lineZ - 5250, 0.62, 0.95);
+    placeRacer(state, 'Kaito', lineZ - 6100, -0.6, 0.94);
+    placeRacer(state, 'Pippa', lineZ - 8200, 0.2, 0.91);
+    placeRacer(state, 'Rocco', lineZ - 10400, -0.4, 0.9);
+    placeRacer(state, 'Suki', lineZ - 12800, 0.5, 0.88);
+    placeRacer(state, 'Barnaby', lineZ - 15400, -0.25, 0.86);
+    placeRacer(state, 'Noor', lineZ - 18100, 0.1, 0.84);
     state.player.finished = true;
     state.player.finishTime = state.time;
     state.player.lapTimes = [33.41, 32.87, 32.14];
     state.player.boostT = 1.2;
+    state.player.sector = 2;
     state.player.item = null;
     const rng = mulberry32(seed * 31 + 5);
     const cols = ['#ffc94d', '#ef476f', '#2ec4b6', '#ff8a3d', '#fff6e5', '#7b5cff'];
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 210; i++) {
       state.confetti.push({
         x: rng() * VIEW_W, y: rng() * 430,
         vx: 0, vy: 160, rot: rng() * 6.28, vr: 0,
@@ -504,6 +559,9 @@ function publishDebugState() {
     laps: active ? active.laps : null,
     speedKmh: active ? speedKmh(active.player) : null,
     item: active ? active.player.item : null,
+    driftLevel: active ? active.player.drift.level : null,
+    slipCharge: active ? Number(active.player.slipCharge.toFixed(3)) : null,
+    sector: active ? active.player.sector : null,
     playerZ: active ? Math.round(active.player.z) : null,
     playerX: active ? Number(active.player.x.toFixed(3)) : null,
     countdownT: active ? Number(active.countdownT.toFixed(2)) : null,

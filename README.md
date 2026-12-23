@@ -7,9 +7,10 @@
 Bounty: https://make.fun/bounty/best-kart-racer-game-20261222-1600
 
 A complete original dusk-festival kart racer in the browser. Eight racers,
-three circuits, drift boosts, item crates and a championship crown — all
-drawn procedurally on canvas with synthesised WebAudio sound. No images,
-no fonts, no network requests: static files only.
+three circuits, three-tier drift boosts, slipstream tows, sector splits,
+item crates and a championship crown — all drawn procedurally on canvas
+with synthesised WebAudio sound. No images, no fonts, no network
+requests: static files only.
 
 ## The circuits
 
@@ -31,7 +32,8 @@ points (15-12-10-8-6-4-2-1) decide the crown.
 | W / ↑ | Accelerate |
 | S / ↓ | Brake and reverse |
 | A D / ← → | Steer (or hold the mouse to steer) |
-| SHIFT + steer | Drift — blue sparks, then orange; release for a mini-turbo |
+| SHIFT + steer | Drift — blue, orange, then violet sparks; release for a mini-turbo |
+| Tail a rival | Slipstream charge builds in their tow, then fires a boost |
 | SPACE / click | Use item |
 | R | Reset to the track |
 | P | Pause |
@@ -48,9 +50,13 @@ position-weighted: leaders get defence, trailers get comebacks.
 - **Slick Pod** — drops a slippery pod behind you.
 - **Seeker Spark** — homes in on the kart ahead and spins it out.
 
-Boost pads, oil slicks, rubber-banding AI, live standings, a minimap,
-lap timing with best-lap tracking (saved locally), countdown grid starts
-and a confetti finish complete the package.
+Boost pads, oil slicks, rubber-banding AI that drifts the bends with
+smoke and sparks, live standings with gaps to the leader, a minimap with
+rival dots, lap timing with best-lap tracking (saved locally) and
+three-sector split deltas against your personal best, countdown grid
+starts under a chequered gantry, fireworks and sky lanterns over every
+circuit, crowd rows and market stalls lining the verges, and a confetti
+finish complete the package.
 
 ## Run it
 

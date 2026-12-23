@@ -24,7 +24,7 @@ export const TRACK_DEFS = [
       groundA: '#2e5d4b', groundB: '#28523f',
       roadA: '#3a3f5c', roadB: '#343a56',
       fog: 'rgba(255,150,90,',
-      scenery: ['lanternPole', 'bamboo', 'grandstand', 'banner', 'tree', 'lanternPole'],
+      scenery: ['lanternPole', 'bamboo', 'stall', 'banner', 'tree', 'lanternPole', 'flagPole', 'stall'],
       overhead: 'lanterns',
       ambient: '#ffc94d',
     },
@@ -47,7 +47,7 @@ export const TRACK_DEFS = [
       groundA: '#dfeaf2', groundB: '#cfdfec',
       roadA: '#46506b', roadB: '#3f4963',
       fog: 'rgba(180,220,240,',
-      scenery: ['pine', 'pine', 'snowman', 'banner', 'rock', 'pine'],
+      scenery: ['pine', 'pine', 'snowman', 'banner', 'rock', 'pine', 'flagPole', 'stall'],
       overhead: 'flags',
       ambient: '#a7f3d0',
     },
@@ -70,7 +70,7 @@ export const TRACK_DEFS = [
       groundA: '#e8cf9a', groundB: '#dec08a',
       roadA: '#4a4a63', roadB: '#43435c',
       fog: 'rgba(255,200,150,',
-      scenery: ['palm', 'palm', 'lighthouse', 'banner', 'rock', 'grandstand'],
+      scenery: ['palm', 'palm', 'lighthouse', 'banner', 'rock', 'stall', 'flagPole', 'palm'],
       overhead: 'bunting',
       ambient: '#2ec4b6',
     },
@@ -162,48 +162,62 @@ function decorateSegments(def, segments, rng) {
   for (let i = 0; i < n; i++) {
     const seg = segments[i];
 
-    // Overhead festival strings every 14 segments (not on the grid).
-    if (i % 14 === 6 && i > 20) seg.overhead = true;
+    // Overhead festival strings every 10 segments (not on the grid, and
+    // kept clear of the gantry so the title board stays readable).
+    if (i % 10 === 5 && i > 24 && i < n - 24) seg.overhead = true;
 
-    // Item-box rows: three glowing crates across the road.
-    if (i % 64 === 30 && i > 40) {
+    // Item-box rows: three glowing crates across the road. Never on the
+    // start straight: a row just behind the line looms over the grid and
+    // hides the karts during the countdown.
+    if (i % 64 === 30 && i > 80 && i < n - 110) {
       seg.itemBoxes = [-0.62, 0, 0.62].map((offset) => ({ offset, active: true, respawnAt: 0 }));
     }
 
     // Boost pads on straighter stretches.
     if (i % 97 === 52 && Math.abs(seg.curve) < 2.2) seg.boostPad = true;
 
-    // Scenery: denser near the start (grandstands), sparser on fast bends.
-    const nearStart = i < 26 || i > n - 26;
-    if (i % 3 === 0 || nearStart) {
-      const side = rng() < 0.5 ? -1 : 1;
-      const kind = nearStart && i % 9 === 0
-        ? 'grandstand'
-        : kinds[Math.floor(rng() * kinds.length)];
-      seg.sprites.push({
-        kind,
-        // Grandstands sit well back so they frame the road, not block it.
-        offset: side * (kind === 'grandstand' ? 3.6 + rng() * 1.6 : 1.9 + rng() * 2.1),
-        scale: 0.85 + rng() * 0.7,
-        flip: rng() < 0.5,
-        hue: rng(),
-      });
+    // Scenery: dense festival dressing on BOTH verges so no stretch of
+    // track feels empty — a near row hugging the barriers and a taller
+    // back row behind it, grandstands near the start and at intervals.
+    const nearStart = i < 30 || i > n - 30;
+    if (i % 2 === 0) {
+      for (const side of [-1, 1]) {
+        if (rng() < 0.16) continue; // occasional breathing gap
+        const kind = (nearStart && i % 10 === 0) || i % 84 === 40
+          ? 'grandstand'
+          : kinds[Math.floor(rng() * kinds.length)];
+        seg.sprites.push({
+          kind,
+          // Grandstands sit well back so they frame the road, not block it.
+          offset: side * (kind === 'grandstand' ? 3.4 + rng() * 1.4 : 1.85 + rng() * 1.5),
+          scale: 0.85 + rng() * 0.65,
+          flip: side > 0,
+          hue: rng(),
+        });
+      }
     }
-    if (i % 9 === 4) {
-      const side = rng() < 0.5 ? -1 : 1;
-      const kind = kinds[Math.floor(rng() * kinds.length)];
-      seg.sprites.push({
-        kind,
-        offset: side * (kind === 'grandstand' ? 4.2 + rng() * 1.6 : 2.8 + rng() * 2.4),
-        scale: 1.1 + rng() * 0.9,
-        flip: rng() < 0.5,
-        hue: rng(),
-      });
+    if (i % 5 === 3) {
+      for (const side of [i % 10 === 3 ? -1 : 1]) {
+        const kind = kinds[Math.floor(rng() * kinds.length)];
+        seg.sprites.push({
+          kind,
+          offset: side * (3.1 + rng() * 2.2),
+          scale: 1.25 + rng() * 0.9,
+          flip: side > 0,
+          hue: rng(),
+        });
+      }
     }
-    // Crowd barriers / marker posts hugging the curbs.
-    if (i % 6 === 0) {
-      seg.sprites.push({ kind: 'marker', offset: -1.28, scale: 1, flip: false, hue: rng() });
-      seg.sprites.push({ kind: 'marker', offset: 1.28, scale: 1, flip: true, hue: rng() });
+    // Crowd rows behind the barriers: packed along the start straight
+    // and at viewing points around the lap.
+    if ((nearStart && i % 4 === 1) || i % 44 === 21) {
+      seg.sprites.push({ kind: 'crowd', offset: -2.05, scale: 1, flip: false, hue: rng() });
+      seg.sprites.push({ kind: 'crowd', offset: 2.05, scale: 1, flip: true, hue: rng() });
+    }
+    // Glowing marker posts hugging the curbs.
+    if (i % 4 === 0) {
+      seg.sprites.push({ kind: 'marker', offset: -1.3, scale: 1, flip: false, hue: rng() });
+      seg.sprites.push({ kind: 'marker', offset: 1.3, scale: 1, flip: true, hue: rng() });
     }
   }
 }

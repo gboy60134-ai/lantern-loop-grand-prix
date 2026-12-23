@@ -3,7 +3,7 @@
 // how-to-play, pause and results. Buttons are registered with main.js.
 
 import { INK, FONT, ITEM_DEFS, clamp, ordinal, formatRaceTime } from './palette.js';
-import { currentLap, speedKmh, computeRankings, projectedFinishTime } from './race.js';
+import { currentLap, speedKmh, computeRankings, projectedFinishTime, MAX_SPEED } from './race.js';
 import { drawItemIcon, drawKart, roundRect } from './sprites.js';
 import { TRACK_DEFS } from './tracks.js';
 
@@ -128,6 +128,16 @@ export function drawHUD(ctx, state, time, muted) {
   text(ctx, ordinal(player.place), 40, 88, FONT.heavy(52), INK.cream);
   text(ctx, '/ 8', 138, 96, FONT.bold(24), INK.creamDim);
   text(ctx, `LAP ${currentLap(state, player)} / ${state.laps}`, 42, 126, FONT.heavy(21), INK.teal);
+  // Sector indicator: three splits per lap, current sector lit.
+  for (let s = 0; s < 3; s++) {
+    const sx = 158 + s * 26;
+    ctx.beginPath();
+    ctx.arc(sx, 126, 10, 0, Math.PI * 2);
+    ctx.fillStyle = s === player.sector ? INK.amber : 'rgba(255,246,229,0.16)';
+    ctx.fill();
+    text(ctx, String(s + 1), sx, 127, FONT.heavy(12),
+      s === player.sector ? INK.indigoDeep : INK.creamDim, 'center');
+  }
 
   // Standings tower (left)
   panel(ctx, 22, 152, 168, 206, 0.68);
@@ -144,7 +154,15 @@ export function drawHUD(ctx, state, time, muted) {
     ctx.fillStyle = racer.body;
     ctx.fill();
     text(ctx, racer.name, 80, y, FONT.bold(15), racer.isPlayer ? INK.cream : INK.creamDim);
-    if (racer.finished) text(ctx, 'FIN', 176, y, FONT.bold(11), INK.teal, 'right');
+    if (racer.finished) {
+      text(ctx, 'FIN', 180, y, FONT.bold(11), INK.teal, 'right');
+    } else if (i > 0 && state.phase === 'race') {
+      // Live gap to the leader, in seconds at race pace.
+      const gap = (rankings[0].z - racer.z) / (MAX_SPEED * 0.92);
+      if (gap > 0.05 && gap < 99) {
+        text(ctx, `+${gap.toFixed(1)}`, 180, y, FONT.bold(12), 'rgba(232,220,196,0.75)', 'right');
+      }
+    }
   });
 
   // Race clock + best lap (top-right)
@@ -207,10 +225,31 @@ export function drawHUD(ctx, state, time, muted) {
   text(ctx, String(speedKmh(player)), cx, cy - 26, FONT.heavy(46), INK.cream, 'center');
   text(ctx, 'km/h', cx, cy + 4, FONT.bold(15), INK.creamDim, 'center');
   if (player.drift.active) {
-    const label = player.drift.level >= 2 ? 'DRIFT MAX!' : player.drift.level >= 1 ? 'DRIFT READY' : 'DRIFTING';
-    text(ctx, label, cx, 662, FONT.heavy(17), player.drift.level >= 1 ? INK.ember : '#4cc9f0', 'center');
+    const label = player.drift.level >= 3 ? 'DRIFT ULTRA!'
+      : player.drift.level >= 2 ? 'DRIFT MAX!'
+        : player.drift.level >= 1 ? 'DRIFT READY' : 'DRIFTING';
+    const col = player.drift.level >= 3 ? '#c9a7ff'
+      : player.drift.level >= 2 ? INK.ember
+        : player.drift.level >= 1 ? '#4cc9f0' : INK.creamDim;
+    text(ctx, label, cx, 662, FONT.heavy(17), col, 'center');
+  } else if (player.slipT > 0) {
+    text(ctx, 'SLIPSTREAM!', cx, 662, FONT.heavy(17), INK.teal, 'center');
   } else if (player.boostT > 0) {
     text(ctx, 'BOOST!', cx, 662, FONT.heavy(17), INK.coral, 'center');
+  }
+
+  // Slipstream charge meter: appears while tucked into a rival's tow.
+  if (player.slipCharge > 0.02 || player.slipT > 0) {
+    panel(ctx, 1026, 594, 232, 38, 0.78);
+    text(ctx, 'SLIPSTREAM', 1044, 613, FONT.heavy(13), INK.teal);
+    const bx = 1148, bw = 94;
+    ctx.fillStyle = 'rgba(255,246,229,0.18)';
+    roundRect(ctx, bx, 606, bw, 13, 6); ctx.fill();
+    const fill = player.slipT > 0 ? 1 : player.slipCharge;
+    ctx.fillStyle = player.slipT > 0 ? INK.amber : INK.teal;
+    if (fill > 0.02) {
+      roundRect(ctx, bx, 606, Math.max(13, bw * fill), 13, 6); ctx.fill();
+    }
   }
 
   // Early-race control reminder
@@ -221,6 +260,20 @@ export function drawHUD(ctx, state, time, muted) {
   }
 
   if (state.banner) drawBanner(ctx, state.banner);
+
+  // Sector split flash: delta vs personal best sector, green when up.
+  if (state.splitFlash) {
+    const flash = state.splitFlash;
+    const alpha = clamp(Math.min(flash.t / 0.15, (flash.ttl - flash.t) / 0.4), 0, 1);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = FONT.heavy(24);
+    const w = ctx.measureText(flash.text).width + 56;
+    panel(ctx, 640 - w / 2, 238, w, 44, 0.85);
+    text(ctx, flash.text, 640, 261, FONT.heavy(24),
+      flash.good ? '#5eeaa0' : INK.coral, 'center');
+    ctx.restore();
+  }
 }
 
 export function drawBanner(ctx, banner) {
@@ -446,13 +499,14 @@ export function drawHowTo(ctx, time, mouse, register) {
     ['W / ↑', 'Accelerate'],
     ['S / ↓', 'Brake & reverse'],
     ['A D / ← →', 'Steer (or hold mouse to steer)'],
-    ['SHIFT + steer', 'Drift — blue sparks, then orange; release for a mini-turbo'],
+    ['SHIFT + steer', 'Drift — blue, orange, violet sparks; release for a mini-turbo'],
     ['SPACE / click', 'Use item'],
+    ['Tail a rival', 'Slipstream charge builds, then fires a tow boost'],
     ['R', 'Reset to the track if stuck'],
     ['P / M', 'Pause / mute'],
   ];
   rows.forEach(([key, desc], i) => {
-    const y = 214 + i * 40;
+    const y = 206 + i * 37;
     panel(ctx, 290, y - 16, 190, 32, 0.7);
     text(ctx, key, 385, y, FONT.heavy(17), INK.amber, 'center');
     text(ctx, desc, 508, y, FONT.body(19), INK.cream);

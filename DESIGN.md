@@ -60,18 +60,28 @@ teal) stay constant so the HUD reads identically on every track.
 ## Scene composition
 
 - Pseudo-3D chase camera; the player kart is large in the lower centre
-  (~27% of screen width) so cover screenshots read as racing instantly.
-- Overhead lantern strings every 14 segments and a chequered start
-  gantry give the festival identity at any point on the lap.
+  (~29% of screen width) so cover screenshots read as racing instantly.
+  The countdown camera pulls back so the whole staggered grid and the
+  gantry fit; name plates hide until GO so they never fight the sign.
+- Overhead lantern strings every 10 segments, crowd rows behind the
+  barriers, market stalls, pennant poles and grandstands dress both
+  verges; a chequered start gantry anchors the lap.
+- The road carries worn tyre tracks, skid arcs on the bends, glowing
+  amber/teal edge strips and a festival runoff carpet beyond the curbs.
 - Item crates are glowing amber diamonds with a coral star, floating
-  and spinning — readable from several kart-lengths away.
-- Fog colour matches each sky's horizon so distant road melts into the
-  sunset instead of popping.
+  and spinning — readable from several kart-lengths away, never on the
+  start straight and never looming over the camera.
+- Fireworks bloom on offset cycles and sky lanterns drift up over
+  every circuit; fog colour matches each sky's horizon so distant road
+  melts into the sunset instead of popping.
 
 ## Motion
 
 - Fixed 60 Hz simulation; rendering interpolates nothing it does not
-  need to — karts bounce, lanterns sway, crates bob and spin, crowd
-  dots wave, confetti falls on the finish.
-- Boost adds exhaust flames and edge speed streaks; drift sparks go
-  blue → orange as the mini-turbo charges.
+  need to — karts bounce and roll into drifts (camera rolls with them),
+  lanterns sway, crates bob and spin, crowd rows wave, confetti falls
+  on the finish.
+- Boost adds exhaust flames, radial speed lines and a coloured
+  underglow; drift sparks and underglow go blue → orange → violet
+  across the three mini-turbo tiers, with tyre-smoke puffs; slipstream
+  charging shows wind streaks and a HUD meter before the tow fires.
